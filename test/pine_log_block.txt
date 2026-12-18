@@ -1,0 +1,9 @@
+
+// TEST ONLY: print every closed bar to Pine Logs so the MT5 version can be compared on the same data.
+f(x) => str.tostring(x, "#.########")
+var string buf = ""
+if barstate.isconfirmed
+    buf += str.tostring(time / 1000, "#") + "," + f(open) + "," + f(high) + "," + f(low) + "," + f(close) + "," + f(emaFast) + "," + f(emaSlow) + "," + f(atr) + "," + f(rsi) + "," + f(htfEma) + "," + f(stopLine) + "," + str.tostring(dir) + "," + str.tostring(signal) + "," + f(target) + ";"
+if str.length(buf) > 3400 or barstate.islastconfirmedhistory
+    log.info("VTX" + str.tostring(bar_index) + ":" + buf)
+    buf := ""

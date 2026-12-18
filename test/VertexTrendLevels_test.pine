@@ -1,0 +1,53 @@
+// Vertex Trend Levels: sample indicator by Vertex Algorithms (vertexalgorithms.com)
+// MIT licence. A demonstration for porting Pine Script to MT5, not a trading recommendation.
+//@version=6
+indicator("Vertex Trend Levels (sample)", overlay = true, max_labels_count = 300)
+
+fastLen  = input.int(21, "Fast EMA")
+slowLen  = input.int(55, "Slow EMA")
+atrLen   = input.int(14, "ATR length")
+atrMult  = input.float(3.0, "ATR multiplier")
+rsiLen   = input.int(14, "RSI length")
+htfLen   = input.int(20, "4-hour EMA")
+targetR  = input.float(2.0, "Target, in multiples of risk")
+session  = input.session("0200-1600", "Signal hours, New York time")
+
+emaFast = ta.ema(close, fastLen)
+emaSlow = ta.ema(close, slowLen)
+atr     = ta.atr(atrLen)
+rsi     = ta.rsi(close, rsiLen)
+// Value of the last CLOSED 4-hour bar, so the filter does not repaint.
+htfEma  = request.security(syminfo.tickerid, "240", ta.ema(close, htfLen)[1], lookahead = barmerge.lookahead_on)
+
+var float lower = na
+var float upper = na
+var int   dir   = 1
+newLower = hl2 - atrMult * atr
+newUpper = hl2 + atrMult * atr
+lower := close[1] > lower[1] ? math.max(newLower, lower[1]) : newLower
+upper := close[1] < upper[1] ? math.min(newUpper, upper[1]) : newUpper
+dir := dir[1] == -1 and close > upper[1] ? 1 : dir[1] == 1 and close < lower[1] ? -1 : nz(dir[1], 1)
+stopLine = dir == 1 ? lower : upper
+
+inHours = not na(time(timeframe.period, session, "America/New_York"))
+goLong  = dir == 1 and dir[1] == -1 and close > htfEma and rsi > 50 and inHours
+goShort = dir == -1 and dir[1] == 1 and close < htfEma and rsi < 50 and inHours
+signal  = goLong ? 1 : goShort ? -1 : 0
+target  = signal != 0 ? close + targetR * (close - stopLine) : na
+
+plot(emaFast, "Fast EMA", color.new(#00E5FF, 0))
+plot(emaSlow, "Slow EMA", color.new(#A78BFA, 0))
+plot(stopLine, "Stop line", dir == 1 ? color.green : color.red, style = plot.style_linebr)
+if barstate.isconfirmed and signal != 0
+    label.new(bar_index, signal == 1 ? low : high, "SL " + str.tostring(stopLine, format.mintick) + "\nTP " + str.tostring(target, format.mintick), style = signal == 1 ? label.style_label_up : label.style_label_down, color = signal == 1 ? color.green : color.red, textcolor = color.white, size = size.small)
+alertcondition(goLong, "Long signal", "Vertex Trend Levels: long signal")
+alertcondition(goShort, "Short signal", "Vertex Trend Levels: short signal")
+
+// TEST ONLY: print every closed bar to Pine Logs so the MT5 version can be compared on the same data.
+f(x) => str.tostring(x, "#.########")
+var string buf = ""
+if barstate.isconfirmed
+    buf += str.tostring(time / 1000, "#") + "," + f(open) + "," + f(high) + "," + f(low) + "," + f(close) + "," + f(emaFast) + "," + f(emaSlow) + "," + f(atr) + "," + f(rsi) + "," + f(htfEma) + "," + f(stopLine) + "," + str.tostring(dir) + "," + str.tostring(signal) + "," + f(target) + ";"
+if str.length(buf) > 3400 or barstate.islastconfirmedhistory
+    log.info("VTX" + str.tostring(bar_index) + ":" + buf)
+    buf := ""
